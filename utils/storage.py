@@ -52,40 +52,68 @@ def reservation_to_dict(r):
 
 
 # ------------------------------------------------------------
-# SAVE FUNCTION
+# UTILS
+# ------------------------------------------------------------
+
+def _atomic_write(path, obj):
+    """Write JSON to path atomically by writing to a temp file and renaming."""
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(obj, f, indent=4)
+    os.replace(tmp, path)
+
+
+def _load_json_if_exists(path):
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f) or {}
+    except Exception:
+        return {}
+
+
+def _deep_merge(dest, src):
+    """Recursively merge src into dest (both dicts). Mutates dest and also returns it."""
+    for k, v in src.items():
+        if k in dest and isinstance(dest[k], dict) and isinstance(v, dict):
+            _deep_merge(dest[k], v)
+        else:
+            dest[k] = v
+    return dest
+
+
+# ------------------------------------------------------------
+# SAVE FUNCTION (MERGING)
 # ------------------------------------------------------------
 
 def save_data():
     if not os.path.exists(DATA_DIR):
         os.makedirs(DATA_DIR)
 
-    # Passengers
-    with open(FILES["passengers"], "w") as f:
-        json.dump(
-            {pid: passenger_to_dict(p) for pid, p in passengers.items()},
-            f,
-            indent=4
-        )
+    # Passengers: merge existing on disk with in-memory passengers (in-memory overrides same pid)
+    existing_passengers = _load_json_if_exists(FILES["passengers"]) or {}
+    new_passengers = {pid: passenger_to_dict(p) for pid, p in passengers.items()}
+    existing_passengers.update(new_passengers)
+    _atomic_write(FILES["passengers"], existing_passengers)
 
-    # Flights
-    with open(FILES["flights"], "w") as f:
-        json.dump(
-            {fno: flight_to_dict(f) for fno, f in flights.items()},
-            f,
-            indent=4
-        )
+    # Flights: merge existing with in-memory flights (in-memory overrides same fno)
+    existing_flights = _load_json_if_exists(FILES["flights"]) or {}
+    new_flights = {fno: flight_to_dict(f) for fno, f in flights.items()}
+    existing_flights.update(new_flights)
+    _atomic_write(FILES["flights"], existing_flights)
 
-    # Reservations
-    with open(FILES["reservations"], "w") as f:
-        json.dump(
-            {rid: reservation_to_dict(r) for rid, r in reservations.items()},
-            f,
-            indent=4
-        )
+    # Reservations: merge
+    existing_res = _load_json_if_exists(FILES["reservations"]) or {}
+    new_res = {rid: reservation_to_dict(r) for rid, r in reservations.items()}
+    existing_res.update(new_res)
+    _atomic_write(FILES["reservations"], existing_res)
 
-    # Flight index
-    with open(FILES["flight_index"], "w") as f:
-        json.dump(flight_index, f, indent=4)
+    # Flight index: deep merge so nested origins/destinations are preserved
+    existing_index = _load_json_if_exists(FILES["flight_index"]) or {}
+    new_index = flight_index or {}
+    _deep_merge(existing_index, new_index)
+    _atomic_write(FILES["flight_index"], existing_index)
 
     print("✅ All data saved successfully!")
 
@@ -99,18 +127,25 @@ def load_data():
         print("⚠️ No saved data found — starting fresh.")
         return
 
+    # Clear in-memory containers first to avoid silent merges/duplicates
+    passengers.clear()
+    flights.clear()
+    reservations.clear()
+    flight_index.clear()
+
     # Passengers
     try:
-        with open(FILES["passengers"], "r") as f:
+        with open(FILES["passengers"], "r", encoding="utf-8") as f:
             raw = json.load(f)
             for pid, pdata in raw.items():
                 passengers[pid] = Passenger(pdata["pid"], pdata["name"])
-    except:
+    except Exception:
+        # ignore malformed or missing passenger data
         pass
 
     # Flights
     try:
-        with open(FILES["flights"], "r") as f:
+        with open(FILES["flights"], "r", encoding="utf-8") as f:
             raw = json.load(f)
             for fno, fdata in raw.items():
                 fl = Flight(
@@ -121,14 +156,14 @@ def load_data():
                     fdata["cost"],
                     fdata["seats"]
                 )
-                fl.booked = fdata["booked"]
+                fl.booked = fdata.get("booked", 0)
                 flights[fno] = fl
-    except:
+    except Exception:
         pass
 
     # Reservations
     try:
-        with open(FILES["reservations"], "r") as f:
+        with open(FILES["reservations"], "r", encoding="utf-8") as f:
             raw = json.load(f)
             for rid, rdata in raw.items():
                 reservations[rid] = Reservation(
@@ -136,15 +171,15 @@ def load_data():
                     rdata["passenger_id"],
                     rdata["flight_no"]
                 )
-    except:
+    except Exception:
         pass
 
     # Flight index
     try:
-        with open(FILES["flight_index"], "r") as f:
+        with open(FILES["flight_index"], "r", encoding="utf-8") as f:
             idx = json.load(f)
             flight_index.update(idx)
-    except:
+    except Exception:
         pass
 
     print("✅ Data loaded successfully!")

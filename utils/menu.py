@@ -7,10 +7,10 @@ from data.flights import flights
 from data.reservations import reservations
 
 from algorithms.searching import search_flights
-from algorithms.sorting import sort_flights_by_cost
 from algorithms.indexing import add_to_index
 
 from utils.id_generator import generate_id
+from utils.storage import save_data
 
 
 def main_menu():
@@ -50,6 +50,7 @@ def add_passenger():
     pid = generate_id()
     passengers[pid] = Passenger(pid, name)
     print(f"Passenger added: {pid} - {name}")
+    save_data()
 
 
 def add_flight():
@@ -65,6 +66,7 @@ def add_flight():
     add_to_index(f)
 
     print(f"Flight added: {f}")
+    save_data()
 
 
 def search_flights_menu():
@@ -104,6 +106,7 @@ def book_reservation():
     flight.booked += 1
 
     print(f"Reservation successful! ID: {res_id}")
+    save_data()
 
 
 def cancel_reservation():
@@ -120,6 +123,7 @@ def cancel_reservation():
     del reservations[res_id]
 
     print("Reservation cancelled.")
+    save_data()
 
 
 def view_all_flights():
