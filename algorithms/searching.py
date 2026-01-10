@@ -1,15 +1,27 @@
+import time
 from data.flights import flights, flight_index
 from data.passengers import passengers
 from data.reservations import reservations
+from utils.logger import log_search
 
 
 def search_flights(origin, destination, date):
-    """O(1) access using index, O(k) to list results."""
+    """
+    Search flights by route and date using index.
+    Time Complexity: O(1) access using index, O(k) to list results.
+    """
+    start_time = time.perf_counter()
+    
     try:
         flight_nums = flight_index[origin][destination][date]
-        return [flights[f] for f in flight_nums]
+        results = [flights[f] for f in flight_nums]
     except KeyError:
-        return []
+        results = []
+    
+    duration_ms = (time.perf_counter() - start_time) * 1000
+    log_search(origin, destination, date, len(results), duration_ms)
+    
+    return results
 
 
 def search_passenger(pid):

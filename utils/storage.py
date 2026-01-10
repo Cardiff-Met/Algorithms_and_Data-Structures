@@ -1,5 +1,6 @@
 import json
 import os
+import time
 
 from data.passengers import passengers
 from data.flights import flights, flight_index
@@ -8,6 +9,7 @@ from data.reservations import reservations
 from models.passenger import Passenger
 from models.flight import Flight
 from models.reservation import Reservation
+from utils.logger import log_persistence
 
 
 DATA_DIR = "data_store"
@@ -88,6 +90,8 @@ def _deep_merge(dest, src):
 # ------------------------------------------------------------
 
 def save_data():
+    start_time = time.perf_counter()
+    
     if not os.path.exists(DATA_DIR):
         os.makedirs(DATA_DIR)
 
@@ -115,6 +119,10 @@ def save_data():
     _deep_merge(existing_index, new_index)
     _atomic_write(FILES["flight_index"], existing_index)
 
+    total_records = len(passengers) + len(flights) + len(reservations)
+    duration_ms = (time.perf_counter() - start_time) * 1000
+    log_persistence("SAVE_DATA", total_records, duration_ms)
+    
     print("✅ All data saved successfully!")
 
 
@@ -123,6 +131,8 @@ def save_data():
 # ------------------------------------------------------------
 
 def load_data():
+    start_time = time.perf_counter()
+    
     if not os.path.exists(DATA_DIR):
         print("⚠️ No saved data found — starting fresh.")
         return
@@ -166,11 +176,12 @@ def load_data():
         with open(FILES["reservations"], "r", encoding="utf-8") as f:
             raw = json.load(f)
             for rid, rdata in raw.items():
-                reservations[rid] = Reservation(
+                res = Reservation(
                     rdata["res_id"],
                     rdata["passenger_id"],
                     rdata["flight_no"]
                 )
+                reservations[rid] = res
     except Exception:
         pass
 
@@ -181,5 +192,9 @@ def load_data():
             flight_index.update(idx)
     except Exception:
         pass
-
+    
+    total_records = len(passengers) + len(flights) + len(reservations)
+    duration_ms = (time.perf_counter() - start_time) * 1000
+    log_persistence("LOAD_DATA", total_records, duration_ms)
+    
     print("✅ Data loaded successfully!")
